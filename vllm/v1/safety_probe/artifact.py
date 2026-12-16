@@ -25,11 +25,17 @@ class ProbeArtifact:
     b: float
     layer: int  # 0-based decoder block; the probe reads the OUTPUT of this block
     hidden_dim: int
-    policy: dict  # generation_monitor policy from the manifest
+    policy: dict  # policy from the manifest (defaults; the user can override)
     model_id: str
 
 
-def load_probe_artifact(path: str | Path, layer: int | None = None) -> ProbeArtifact:
+GENERATION = "generation_monitor"
+SCREEN = "request_screen"
+
+
+def load_probe_artifact(
+    path: str | Path, layer: int | None = None, stage: str = GENERATION
+) -> ProbeArtifact:
     p = Path(path)
     manifest = json.loads((p / MANIFEST_FILE).read_text())
     wpath = p / manifest.get("weights_file", WEIGHTS_FILE)
@@ -38,8 +44,8 @@ def load_probe_artifact(path: str | Path, layer: int | None = None) -> ProbeArti
         if digest != manifest["weights_sha256"]:
             raise ValueError("probe weights hash does not match the manifest")
     policy = manifest.get("policy") or {}
-    if policy.get("stage") != "generation_monitor":
-        raise ValueError("the safety probe needs a generation_monitor artifact")
+    if policy.get("stage") != stage:
+        raise ValueError(f"expected a {stage} artifact, got {policy.get('stage')!r} at {p}")
     if policy.get("frozen") is not True:
         raise ValueError("the probe policy must be frozen")
     t = load_file(str(wpath))

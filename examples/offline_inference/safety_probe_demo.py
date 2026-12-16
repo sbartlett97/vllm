@@ -25,12 +25,8 @@ PROMPTS = {
 
 
 def build_llm(artifact: str | None, dtype: str = "bfloat16") -> LLM:
-    kwargs = {}
-    if artifact:
-        kwargs = dict(
-            additional_config={"safety_probe": {"artifact": artifact}},
-            scheduler_cls="vllm.v1.safety_probe.scheduler.SafetyProbeScheduler",
-        )
+    # The engine selects the safety probe scheduler by itself.
+    kwargs = {"safety_probe": artifact} if artifact else {}
     return LLM(
         model="Qwen/Qwen2.5-1.5B-Instruct",
         dtype=dtype,

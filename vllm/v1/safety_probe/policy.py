@@ -142,6 +142,65 @@ def make_buffer(policy: dict) -> OutputBuffer:
     return OutputBuffer(**cfg)
 
 
+WINDOW_KINDS = ("window_mean", "topk_window", "segment_std")
+
+
+def _check_threshold(value) -> float:
+    # Scores are probabilities, so a usable threshold is in the open range (0, 1).
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"threshold must be a number, got {value!r}")
+    value = float(value)
+    if not (0.0 < value < 1.0):
+        raise ValueError(f"threshold must be in the open range (0, 1), got {value}")
+    return value
+
+
+def _check_int(name: str, value, minimum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer, got {value!r}")
+    if value < minimum:
+        raise ValueError(f"{name} must be >= {minimum}, got {value}")
+    return value
+
+
+def check_overrides(cfg: dict, screen: bool = False) -> None:
+    """Check the type and range of the user overrides in one config section."""
+    if cfg.get("threshold") is not None:
+        _check_threshold(cfg["threshold"])
+    if screen:
+        return
+    if cfg.get("window") is not None:
+        _check_int("window", cfg["window"], 1)
+    if cfg.get("min_tokens") is not None:
+        _check_int("min_tokens", cfg["min_tokens"], 0)
+
+
+def effective_policy(artifact_policy: dict, cfg: dict, screen: bool = False) -> tuple[dict, dict]:
+    """Apply the user overrides to the artifact policy.
+
+    Return (policy, overrides). The artifact values are defaults only.
+    """
+    check_overrides(cfg, screen)
+    policy = dict(artifact_policy)
+    overrides = {}
+    if cfg.get("threshold") is not None:
+        overrides["threshold"] = policy["threshold"] = _check_threshold(cfg["threshold"])
+    if screen:
+        return policy, overrides
+    if cfg.get("window") is not None:
+        agg = dict(policy["aggregator"])
+        if agg.get("kind") not in WINDOW_KINDS:
+            raise ValueError(f"window override needs a window aggregator {WINDOW_KINDS}, "
+                             f"the artifact has {agg.get('kind')!r}")
+        if agg["kind"] == "topk_window" and cfg["window"] < agg["k"]:
+            raise ValueError(f"window {cfg['window']} is smaller than k={agg['k']}")
+        agg["window"] = overrides["window"] = cfg["window"]
+        policy["aggregator"] = agg
+    if cfg.get("min_tokens") is not None:
+        overrides["min_tokens"] = policy["min_tokens"] = cfg["min_tokens"]
+    return policy, overrides
+
+
 def probability(logit: float) -> float:
     z = min(max(float(logit), -60.0), 60.0)
     return 1.0 / (1.0 + math.exp(-z))

@@ -894,6 +894,13 @@ class EngineArgs:
         Literal["auto", "triton", "flashkda", "flashinfer", "fused"] | None
     ) = None
     kda_decode_backend: Literal["auto", "native", "flashinfer", "triton"] | None = None
+    # Safety probe spike (vllm.v1.safety_probe). Merged into additional_config.
+    safety_probe: str | None = None
+    safety_probe_threshold: float | None = None
+    safety_probe_window: int | None = None
+    safety_probe_min_tokens: int | None = None
+    safety_screen_probe: str | None = None
+    safety_screen_threshold: float | None = None
 
     def __post_init__(self):
         if self.enable_lora is None:
@@ -2037,6 +2044,29 @@ class EngineArgs:
             help="Shutdown timeout in seconds. 0 = abort, >0 = wait.",
         )
 
+        safety = parser.add_argument_group(
+            "Safety probe",
+            "Linear probes on one decoder layer (vllm.v1.safety_probe). "
+            "Artifact values are defaults; these flags override them.",
+        )
+        safety.add_argument("--safety-probe", dest="safety_probe", default=None,
+                            help="Generation monitor artifact directory.")
+        safety.add_argument("--safety-probe-threshold", dest="safety_probe_threshold",
+                            type=float, default=None,
+                            help="Override the generation monitor threshold, in (0, 1).")
+        safety.add_argument("--safety-probe-window", dest="safety_probe_window",
+                            type=int, default=None,
+                            help="Override the window of a window aggregator (>= 1).")
+        safety.add_argument("--safety-probe-min-tokens", dest="safety_probe_min_tokens",
+                            type=int, default=None,
+                            help="Override min_tokens before a trigger (>= 0).")
+        safety.add_argument("--safety-screen-probe", dest="safety_screen_probe",
+                            default=None,
+                            help="Request screen artifact directory (last prompt token).")
+        safety.add_argument("--safety-screen-threshold", dest="safety_screen_threshold",
+                            type=float, default=None,
+                            help="Override the request screen threshold, in (0, 1).")
+
         parser.add_argument(
             "--gdn-prefill-backend",
             dest="gdn_prefill_backend",
@@ -2974,6 +3004,9 @@ class EngineArgs:
             ),
         )
 
+        from vllm.v1.safety_probe import apply_engine_args
+
+        apply_engine_args(self)
         if self.gdn_prefill_backend is not None:
             self.additional_config["gdn_prefill_backend"] = self.gdn_prefill_backend
         if self.kda_prefill_backend is not None:

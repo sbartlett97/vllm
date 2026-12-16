@@ -2400,6 +2400,11 @@ class VllmConfig:
             self.scheduler_config.scheduler_cls = (
                 f"vllm.v1.core.sched.diffusion_scheduler.{scheduler_name}"
             )
+        if self.scheduler_config.scheduler_cls is None:
+            from vllm.v1.safety_probe import default_scheduler_cls
+
+            # Also after the platform hook: pick the async variant if needed.
+            self.scheduler_config.scheduler_cls = default_scheduler_cls(self)
 
         self._normalize_piecewise_cudagraph_mode(
             breakable_cudagraph_enabled=breakable_cudagraph_enabled
