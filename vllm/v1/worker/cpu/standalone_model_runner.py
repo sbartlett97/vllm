@@ -42,6 +42,7 @@ from vllm.utils.torch_utils import STR_DTYPE_TO_TORCH_DTYPE
 from vllm.v1.core.sched.output import GrammarOutput, SchedulerOutput
 from vllm.v1.kv_cache_interface import KVCacheConfig, KVCacheLayerConfig
 from vllm.v1.outputs import ECConnectorOutput, ModelRunnerOutput
+from vllm.v1.safety_probe.worker import SafetyProbeCapture
 from vllm.v1.watermarking import create_watermarker
 from vllm.v1.worker.cpu.attn_utils import (
     FastPrefillHelper,
@@ -120,6 +121,7 @@ class StandaloneCPUModelRunner(LoRAModelRunnerMixin):
 
     def __init__(self, vllm_config: VllmConfig, device: torch.device):
         self.vllm_config = vllm_config
+        self.safety_probe: SafetyProbeCapture | None = None
         self.model_config = vllm_config.model_config
         self.cache_config = vllm_config.cache_config
         self.compilation_config = vllm_config.compilation_config
@@ -319,6 +321,11 @@ class StandaloneCPUModelRunner(LoRAModelRunnerMixin):
             )
 
         get_offloader().post_init()
+
+        if self.is_last_pp_rank and not self.is_pooling_model:
+            self.safety_probe = SafetyProbeCapture.maybe_create(
+                self.vllm_config, self.model, self.device
+            )
 
         if self.compilation_config.mode == CompilationMode.STOCK_TORCH_COMPILE:
             compile_model_with_stock_torch(self.model, self.vllm_config)
@@ -1256,6 +1263,9 @@ class StandaloneCPUModelRunner(LoRAModelRunnerMixin):
                     strict=True,
                 )
             )
+
+        if self.safety_probe is not None:
+            model_runner_output.probe_scores = self.safety_probe.collect(input_batch)
 
         model_runner_output.kv_connector_output = self.kv_connector.post_forward(
             finished_req_ids

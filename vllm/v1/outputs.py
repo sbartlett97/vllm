@@ -341,6 +341,10 @@ class ModelRunnerOutput:
     # req_id -> num_nans_in_logits
     num_nans_in_logits: dict[str, int] | None = None
 
+    # req_id -> (position, safety probe logit) of the sampled row
+    # (vllm.v1.safety_probe). None when the probe is off.
+    probe_scores: dict[str, tuple[int, float]] | None = None
+
     # information related to cudagraph execution
     cudagraph_stats: CUDAGraphStat | None = None
 
